@@ -4,7 +4,7 @@
     This file does not build a window. XiusCore owns the chrome.
 ]]
 
-local addonName, ns = ...
+local _, ns = ...
 
 local XiusCore = _G.XiusCore or _G.XiusCoreSettingsLib
 if not XiusCore and C_AddOns and C_AddOns.IsAddOnLoaded then
@@ -21,7 +21,6 @@ end
 
 local type = type
 local tonumber = tonumber
-local tostring = tostring
 local math_floor = math.floor
 local string_format = string.format
 
@@ -103,6 +102,9 @@ function ns:SetEnabled(value)
         return
     end
     DB().enabled = value and true or false
+    if ns.SetTrackingActive then
+        ns:SetTrackingActive(DB().enabled)
+    end
     if not DB().enabled then
         if self.StopSound then
             self:StopSound()
@@ -396,8 +398,9 @@ local function BuildAudioTab(_, api)
     for i = 1, #tiers do
         local tier = tiers[i]
         local tierIndex = i
-        local label = string_format("%d Kills — %s (%ds base timer)", tier.streakCount or i, tier.title or ("Tier " .. tostring(i)), tier.countdown or 25)
-        local tip = string_format("Enable banner, announcer sound, and chat/emote callouts for %s.", tier.title or ("Tier " .. tostring(i)))
+        local title = tier.title or string_format("Tier %d", i)
+        local label = string_format("%d Kills - %s (%ds base timer)", tier.streakCount or i, title, tier.countdown or 25)
+        local tip = string_format("Enable banner, announcer sound, and chat/emote callouts for %s.", title)
         api:AddCheckbox(label, function()
             if ns.IsTierEnabled then
                 return ns:IsTierEnabled(tierIndex)
@@ -455,11 +458,11 @@ end
 
 function ns:OpenOptions(subTab)
     if not self.loaded then
-        self:Print("Still loading. Try /xks again in a moment.")
+        self:Print("Still loading. Try /xkill again in a moment.")
         return
     end
     if ns.InLockdown() then
-        self:Print("Cannot open the Settings window in combat. Use /xks unlock, /xks lock, /xks sound, or /xks reset.")
+        self:Print("Cannot open the Settings window in combat. Use /xkill unlock, /xkill lock, /xkill sound, or /xkill reset.")
         return
     end
     if not self.optionsReady then
@@ -470,5 +473,5 @@ function ns:OpenOptions(subTab)
         Lib:OpenModule("KillStreak", subTab)
         return
     end
-    self:Print("Xius Core is required. Enable XiusCore, then type /xks again.")
+    self:Print("Xius Core is required. Enable XiusCore, then type /xkill again.")
 end

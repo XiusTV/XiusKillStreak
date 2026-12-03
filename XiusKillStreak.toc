@@ -1,13 +1,12 @@
 ## Interface: 120100, 120105, 120107, 16001
 ## Title: |cffd4a85aXius|r |cffff4d4dKill Streak|r
 ## IconTexture: Interface\Icons\Ability_DualWield
-## Notes: Ten-tier escalating kill streak announcer. Type /xks
+## Notes: Ten-tier escalating kill streak announcer. Type /xkill
 ## Author: Xius
 ## Version: 1.4.0
 ## SavedVariables: XiusKillStreakDB
 ## LoadSavedVariablesFirst: 1
 ## Dependencies: XiusCore
-## RequiredDeps: XiusCore
 ## X-Part-Of: XiusCore
 ## Group: XiusCore
 ## DefaultState: enabled

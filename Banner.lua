@@ -4,7 +4,7 @@
     The counter uses the same metallic gold Blizzard frame as the other Xius HUD plates.
 ]]
 
-local addonName, ns = ...
+local _, ns = ...
 
 local XiusCore = _G.XiusCore or _G.XiusCoreSettingsLib
 if not XiusCore and C_AddOns and C_AddOns.IsAddOnLoaded then
@@ -40,9 +40,21 @@ local layoutQueued = false
 local pendingTitle
 local pendingSub
 
+local function ScheduleFlush()
+    layoutQueued = true
+    local ok = ns.DeferCombat and ns.DeferCombat("killstreak-flush", function()
+        if ns.FlushLayout then
+            ns:FlushLayout()
+        end
+    end)
+    if not ok then
+        ns._layoutNeedsRegenFlush = true
+    end
+end
+
 local function Defer(frame)
     if frame and frame._protected and ns.InLockdown() then
-        layoutQueued = true
+        ScheduleFlush()
         return true
     end
     return false
@@ -161,8 +173,12 @@ local function SetBannerAlpha(banner, alpha)
 end
 
 local function BannerOnUpdate(frame, elapsed)
-    if not frame.animating or Defer(frame) then
-        frame:SetScript("OnUpdate", nil)
+    local generation = frame.animGeneration
+    if not frame.animating or frame.animGeneration ~= generation or Defer(frame) then
+        if frame.animGeneration == generation then
+            frame.driver = nil
+            frame:SetScript("OnUpdate", nil)
+        end
         return
     end
     elapsed = ns.PlainNumber(elapsed) or 0
@@ -170,6 +186,9 @@ local function BannerOnUpdate(frame, elapsed)
         elapsed = 0.08
     end
     local t = (frame.animElapsed or 0) + elapsed
+    if frame.animGeneration ~= generation then
+        return
+    end
     frame.animElapsed = t
     local slam = frame.content
     if t < 0.15 then
@@ -189,7 +208,7 @@ local function BannerOnUpdate(frame, elapsed)
     elseif t < 2.0 then
         local p = (t - 1.5) / 0.5
         SetBannerAlpha(frame, 1 - p)
-    else
+    elseif frame.animGeneration == generation then
         ns:FinishBanner()
     end
 end
@@ -227,9 +246,11 @@ function ns:FinishBanner()
         banner.moving = false
         banner:StopMovingOrSizing()
     end
+    banner.animGeneration = (banner.animGeneration or 0) + 1
     banner.animating = false
     banner.animElapsed = 0
     banner.holdSet = false
+    banner.driver = nil
     banner:SetScript("OnUpdate", nil)
     if banner.content then
         banner.content:SetScale(1)
@@ -247,9 +268,11 @@ function ns:ShowPlacementPreview()
     if not banner then
         return
     end
+    banner.animGeneration = (banner.animGeneration or 0) + 1
     banner.animating = false
     banner.animElapsed = 0
     banner.holdSet = false
+    banner.driver = nil
     banner:SetScript("OnUpdate", nil)
     if banner.content then
         banner.content:SetScale(1)
@@ -281,6 +304,8 @@ function ns:CreateBanner()
     banner.animElapsed = 0
     banner.holdSet = false
     banner.moving = false
+    banner.animGeneration = 0
+    banner.driver = nil
 
     local content = CreateFrame("Frame", nil, banner)
     content:SetSize(720, 120)
@@ -308,6 +333,7 @@ function ns:CreateBanner()
     banner.sub = sub
 
     self.banner = banner
+    ns.UI.banner = banner
     self:ApplyBannerScale()
     self:SetBannerMouse(false)
     SetBannerAlpha(banner, 0)
@@ -316,8 +342,10 @@ function ns:CreateBanner()
         if not XiusKillStreakDB or not XiusKillStreakDB.unlocked or Defer(frame) then
             return
         end
+        frame.animGeneration = (frame.animGeneration or 0) + 1
         frame.animating = false
         frame.holdSet = false
+        frame.driver = nil
         frame:SetScript("OnUpdate", nil)
         if frame.content then
             frame.content:SetScale(1)
@@ -346,37 +374,56 @@ function ns:ShowBanner(titleText, subText)
         self:CreateBanner()
     end
     local banner = self.banner
-    if Defer(banner) then
+    if banner and banner._protected and ns.InLockdown() then
+        local deferred = ns.DeferCombat and ns.DeferCombat("killstreak-banner", function()
+            ns:ShowBanner(titleText, subText)
+        end)
+        if deferred then
+            return
+        end
         pendingTitle = titleText or ""
         pendingSub = subText or ""
+        ScheduleFlush()
         return
     end
+    banner.animGeneration = (banner.animGeneration or 0) + 1
     banner.title:SetText(titleText or "")
     banner.sub:SetText(subText or "")
     banner.animElapsed = 0
     banner.holdSet = false
     banner.animating = true
-    banner:SetScale(1)
+    if banner:GetScale() ~= 1 then
+        banner:SetScale(1)
+    end
     if banner.content then
         banner.content:SetScale(1.6)
     end
     SetBannerAlpha(banner, 0)
     self:SetBannerMouse(XiusKillStreakDB and XiusKillStreakDB.unlocked and true or false)
-    banner:SetScript("OnUpdate", BannerOnUpdate)
+    if banner.driver ~= BannerOnUpdate then
+        banner.driver = BannerOnUpdate
+        banner:SetScript("OnUpdate", BannerOnUpdate)
+    end
     SetShown(banner, true)
 end
 
 function ns:FlushLayout()
-    if not layoutQueued or ns.InLockdown() then
+    if ns.InLockdown() then
+        ScheduleFlush()
+        return
+    end
+    if not layoutQueued and pendingTitle == nil then
         return
     end
     layoutQueued = false
+    ns._layoutNeedsRegenFlush = nil
     self:ApplyBannerScale()
     self:ApplyBannerPosition()
     self:ApplyCounterPosition()
     self:UpdateLock()
     local banner = self.banner
     if banner and banner.animating then
+        banner.driver = BannerOnUpdate
         banner:SetScript("OnUpdate", BannerOnUpdate)
     end
     if pendingTitle ~= nil then
@@ -389,10 +436,7 @@ function ns:FlushLayout()
 end
 
 local function PlainAnchor(value, fallback)
-    if value == nil or ns.IsSecret(value) or type(value) ~= "string" or value == "" then
-        return fallback
-    end
-    return value
+    return ns.PlainString(value) or fallback
 end
 
 local function RestorePoint(frame, pos, point, x, y)
@@ -418,16 +462,17 @@ end
 
 local function ReadPoint(frame)
     local ok, point, _, relPoint, x, y = pcall(frame.GetPoint, frame, 1)
-    if not ok or ns.IsSecret(point) or ns.IsSecret(relPoint) or ns.IsSecret(x) or ns.IsSecret(y) then
+    if not ok then
         return nil
     end
     point = PlainAnchor(point, nil)
-    if not point then
+    relPoint = ns.PlainString(relPoint)
+    x = ns.PlainNumber(x)
+    y = ns.PlainNumber(y)
+    if not point or x == nil or y == nil then
         return nil
     end
-    relPoint = PlainAnchor(relPoint, point)
-    x = ns.PlainNumber(x) or 0
-    y = ns.PlainNumber(y) or 0
+    relPoint = relPoint or point
     return point, relPoint, x, y
 end
 
@@ -652,6 +697,7 @@ function ns:CreateCounter()
     end)
 
     self.counter = counter
+    ns.UI.counter = counter
 end
 
 function ns:ApplyCounterPosition()
@@ -758,7 +804,7 @@ function ns:UpdateLock()
     local banner = self.banner
     local counter = self.counter
     if ns.InLockdown() and ((banner and banner._protected) or (counter and counter._protected)) then
-        layoutQueued = true
+        ScheduleFlush()
         return
     end
 

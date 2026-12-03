@@ -2,17 +2,16 @@
     Kill streak tracking, sounds, and slash commands.
 
     One death counts once. Experience chat is the main signal when the
-    text can be read. A killing-blow float, "You have slain", party-kill,
-    honor chat, and the current target dying cover kills that give no
+    text can be read. A killing-blow or party-kill combat-text float,
+    "You have slain", the PARTY_KILL event, honor chat, a PvP kill-count
+    change, and the current target dying cover kills that give no
     experience or hide unit names in combat.
 
-    Modern World of Warcraft and World of Warcraft Forever both forbid
-    addon combat-log access, and enemy names are hidden in combat.
-    This file never registers a combat-log event and never branches on
-    a secret value.
+    Combat-log events are never registered on Forever 16001. Kill credit uses
+    public player and unit events. Secret names and numbers are skipped.
 ]]
 
-local addonName, ns = ...
+local _, ns = ...
 
 local XiusCore = _G.XiusCore or _G.XiusCoreSettingsLib
 if not XiusCore and C_AddOns and C_AddOns.IsAddOnLoaded then
@@ -45,7 +44,6 @@ ns.soundHandle = nil
 
 local pcall = pcall
 local type = type
-local pairs = pairs
 local tostring = tostring
 local tonumber = tonumber
 local print = print
@@ -64,20 +62,14 @@ local table_remove = table.remove
 local CORRELATE_WINDOW = 0.35
 local GUID_WINDOW = 5.0
 local MAX_RECENT_KILLS = 64
-local SOUND_CHANNEL_ORDER = {
-    Master = { "Master", "Dialog", "SFX" },
-    SFX = { "SFX", "Master", "Dialog" },
-    Dialog = { "Dialog", "Master", "SFX" },
-    Ambience = { "Ambience", "Master", "SFX" },
-    Music = { "Music", "Master", "SFX" },
+local SOUND_CHANNELS = {
+    Master = true,
+    SFX = true,
+    Dialog = true,
+    Ambience = true,
+    Music = true,
 }
-local SOUND_VOLUME_CVARS = {
-    Master = "Sound_MasterVolume",
-    SFX = "Sound_SFXVolume",
-    Dialog = "Sound_DialogVolume",
-    Ambience = "Sound_AmbienceVolume",
-    Music = "Sound_MusicVolume",
-}
+ns.Data.soundChannels = SOUND_CHANNELS
 local VALID_ANNOUNCE_CHANNELS = {
     SELF = true,
     EMOTE = true,
@@ -97,23 +89,14 @@ local VALID_EMOTE_TOKENS = {
 local SOURCE_KEYS = { "XP", "GENERIC", "KB", "HONOR", "SLAIN", "PARTYKILL", "TARGET" }
 local recordPool = {}
 
-local RESTRICTED_EVENTS = {
-    COMBAT_LOG_EVENT = true,
-    COMBAT_LOG_EVENT_UNFILTERED = true,
-    COMBAT_LOG_EVENT_INTERNAL_UNFILTERED = true,
-}
-
 local eventFrame = CreateFrame("Frame")
+ns.UI.eventFrame = eventFrame
 eventFrame:SetSize(1, 1)
 eventFrame:EnableMouse(false)
 eventFrame.accum = 0
 eventFrame.tickerActive = false
 
 local StartTicker
-
-local function IsSecret(value)
-    return ns.IsSecret(value)
-end
 
 local function Now()
     return ns.Now()
@@ -170,7 +153,10 @@ local function TrackingEnabled()
 end
 
 local function PublicString(value)
-    if IsSecret(value) or type(value) ~= "string" or value == "" then
+    if ns.PlainString then
+        return ns.PlainString(value)
+    end
+    if ns.IsSecret(value) or type(value) ~= "string" or value == "" then
         return nil
     end
     return value
@@ -181,7 +167,7 @@ local function PlainCall(func, ...)
         return nil
     end
     local ok, value = pcall(func, ...)
-    if not ok or IsSecret(value) then
+    if not ok or ns.IsSecret(value) then
         return nil
     end
     return value
@@ -387,7 +373,7 @@ local function SanitizeDB(db)
     if db.sound == nil then
         db.sound = true
     end
-    if not SOUND_CHANNEL_ORDER[db.soundChannel] then
+    if not SOUND_CHANNELS[db.soundChannel] then
         db.soundChannel = "Master"
     end
     local vol = ns.PlainNumber(db.soundVolume)
@@ -456,6 +442,9 @@ end
 
 function ns:ApplySettings()
     self:SyncProfileDB()
+    if self.SetTrackingActive then
+        self:SetTrackingActive(self.db and self.db.enabled and true or false)
+    end
     if not self.db.enabled then
         self:StopSound()
         self:ResetStreak()
@@ -517,7 +506,7 @@ function ns:UpdateInstanceState()
     self.inPvPInstance = false
     if type(IsInInstance) == "function" then
         local ok, inInstance, instanceType = pcall(IsInInstance)
-        if ok and not IsSecret(inInstance) and not IsSecret(instanceType) and inInstance == true then
+        if ok and not ns.IsSecret(inInstance) and not ns.IsSecret(instanceType) and inInstance == true then
             if instanceType == "pvp" or instanceType == "arena" then
                 self.inPvPInstance = true
             end
@@ -693,7 +682,8 @@ function ns:CreditKill(name, guid, source, happened, isPlayerHint, isTrivialHint
             return
         end
         if db.ignoreGray and source ~= "XP" then
-            if isTrivialHint == true or (isTrivialHint == nil and PlainBool(UnitIsTrivial, "target") == true) then
+            local watched = source == "TARGET" or (guid and self.targetGUID and guid == self.targetGUID)
+            if isTrivialHint == true or (watched and isTrivialHint == nil and PlainBool(UnitIsTrivial, "target") == true) then
                 return
             end
         end
@@ -778,7 +768,7 @@ local function TryPlaySoundFile(self, file, channel)
         return false
     end
     -- Secret or boolean-only success still means audio started; do not fall through to another channel.
-    if IsSecret(first) or IsSecret(second) then
+    if ns.IsSecret(first) or ns.IsSecret(second) then
         return true
     end
     if first == true then
@@ -798,6 +788,30 @@ local function TryPlaySoundFile(self, file, channel)
     return false
 end
 
+function ns:PrepareTiers()
+    if self.tiersReady then
+        return
+    end
+    local tiers = self.tiers
+    if type(tiers) ~= "table" then
+        return
+    end
+    for i = 1, #tiers do
+        local tier = tiers[i]
+        local title = tier.title or ""
+        tier.upperTitle = string_upper(title)
+        tier.testSub = string_format("%d KILL STREAK!", tier.streakCount or i)
+        local sound = tier.sound
+        if type(sound) == "string" then
+            local forward = string_gsub(sound, "\\", "/")
+            if forward ~= sound then
+                tier.soundForward = forward
+            end
+        end
+    end
+    self.tiersReady = true
+end
+
 function ns:PlaySound(path, force, forwardPath)
     if not path or path == "" or not PlaySoundFile then
         return
@@ -815,18 +829,16 @@ function ns:PlaySound(path, force, forwardPath)
 
     self:StopSound()
 
-    local channels = SOUND_CHANNEL_ORDER[db and db.soundChannel or "Master"] or SOUND_CHANNEL_ORDER.Master
-    for j = 1, #channels do
-        if TryPlaySoundFile(self, path, channels[j]) then
-            return
-        end
+    local channel = db and db.soundChannel or "Master"
+    if not SOUND_CHANNELS[channel] then
+        channel = "Master"
     end
-    local forward = forwardPath or string_gsub(path, "\\", "/")
-    if forward ~= path then
-        for j = 1, #channels do
-            if TryPlaySoundFile(self, forward, channels[j]) then
-                return
-            end
+    if TryPlaySoundFile(self, path, channel) then
+        return
+    end
+    if type(forwardPath) == "string" and forwardPath ~= "" and forwardPath ~= path then
+        if TryPlaySoundFile(self, forwardPath, channel) then
+            return
         end
     end
 
@@ -846,11 +858,12 @@ function ns:SendTierAnnouncement(tier, streakCount)
     if db.chatAnnounce then
         local msg = string_format("%s! (%d Kill Streak)", title, count)
         local channel = db.announceChannel or "SELF"
-        if channel == "SELF" or type(SendChatMessage) ~= "function" then
+        local sendChat = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+        if channel == "SELF" or type(sendChat) ~= "function" then
             self:Print(msg)
         elseif channel == "PARTY" then
             if PlainBool(IsInGroup) == true then
-                local ok = pcall(SendChatMessage, msg, "PARTY")
+                local ok = pcall(sendChat, msg, "PARTY")
                 if not ok then
                     self:Print(msg)
                 end
@@ -867,7 +880,7 @@ function ns:SendTierAnnouncement(tier, streakCount)
                 targetChat = "PARTY"
             end
             if targetChat then
-                local ok = pcall(SendChatMessage, msg, targetChat)
+                local ok = pcall(sendChat, msg, targetChat)
                 if not ok then
                     self:Print(msg)
                 end
@@ -875,7 +888,7 @@ function ns:SendTierAnnouncement(tier, streakCount)
                 self:Print(msg)
             end
         elseif channel == "EMOTE" or channel == "SAY" or channel == "YELL" then
-            local ok = pcall(SendChatMessage, msg, channel)
+            local ok = pcall(sendChat, msg, channel)
             if not ok then
                 self:Print(msg)
             end
@@ -958,15 +971,16 @@ function ns:OnCombatText(eventType, name)
         return
     end
     token = string_upper(token)
-    if token ~= "KILLINGBLOW" and token ~= "KILLING_BLOW" then
+    local source
+    if token == "KILLINGBLOW" or token == "KILLING_BLOW" then
+        source = "KB"
+    elseif token == "PARTY_KILL" or token == "PARTYKILL" then
+        source = "PARTYKILL"
+    else
         return
     end
 
-    local victim = ShortName(name)
-    if not victim and GetCurrentCombatTextEventInfo then
-        victim = ShortName(PlainString(GetCurrentCombatTextEventInfo))
-    end
-    self:CreditKill(victim, nil, "KB")
+    self:CreditKill(ShortName(name), nil, source)
 end
 
 local function NameFromXP(text)
@@ -1018,7 +1032,7 @@ function ns:OnXPGain(message)
 
     -- In Modern WoW / Forever, XP messages from mob deaths in combat may be marked secret
     -- because they embed the secret enemy unit name. Quest/discovery XP has no enemy name.
-    if IsSecret(message) then
+    if ns.IsSecret(message) then
         if not recentQuest then
             self:CreditKill(nil, nil, "XP")
         end
@@ -1051,7 +1065,7 @@ function ns:OnHonorGain(message)
     if not self.loaded then
         return
     end
-    if IsSecret(message) then
+    if ns.IsSecret(message) then
         self:CreditKill(nil, nil, "HONOR")
         return
     end
@@ -1098,7 +1112,7 @@ function ns:OnPartyKill(attackerGUID, targetGUID)
         return
     end
     local victimGUID = PublicString(targetGUID)
-    if IsSecret(attackerGUID) then
+    if ns.IsSecret(attackerGUID) then
         -- When solo, any PARTY_KILL event is guaranteed to be our own or our pet's kill.
         if PlainBool(IsInGroup) ~= true then
             self:CreditKill(nil, victimGUID, "PARTYKILL")
@@ -1116,7 +1130,61 @@ function ns:OnPartyKill(attackerGUID, targetGUID)
     local petGUID = PlainString(UnitGUID, "pet")
     local vehicleGUID = PlainString(UnitGUID, "vehicle")
     if (playerGUID and killerGUID == playerGUID) or (petGUID and killerGUID == petGUID) or (vehicleGUID and killerGUID == vehicleGUID) then
+        if petGUID then
+            self.petGUID = petGUID
+        end
+        if vehicleGUID then
+            self.vehicleGUID = vehicleGUID
+        end
         self:CreditKill(nil, victimGUID, "PARTYKILL")
+    end
+end
+
+local function ReadPvpKills()
+    if GetPVPSessionStats then
+        local ok, kills = pcall(GetPVPSessionStats)
+        if ok then
+            kills = ns.PlainNumber(kills)
+            if kills and kills >= 0 then
+                return kills
+            end
+        end
+    end
+    if GetPVPLifetimeStats then
+        local ok, kills = pcall(GetPVPLifetimeStats)
+        if ok then
+            kills = ns.PlainNumber(kills)
+            if kills and kills >= 0 then
+                return kills
+            end
+        end
+    end
+    return nil
+end
+
+function ns:SnapshotPvpKills()
+    self.pvpKills = ReadPvpKills()
+end
+
+function ns:OnPvpKillsChanged()
+    if not self.loaded then
+        return
+    end
+    local current = ReadPvpKills()
+    local previous = ns.PlainNumber(self.pvpKills)
+    if not current then
+        return
+    end
+    self.pvpKills = current
+    if not previous then
+        return
+    end
+    local delta = current - previous
+    if delta <= 0 or delta > 5 then
+        return
+    end
+    for _ = 1, delta do
+        self:CreditKill(nil, nil, "HONOR", nil, true, false)
     end
 end
 
@@ -1188,6 +1256,22 @@ function ns:WatchTarget(fromTargetChange)
         return
     end
 
+    self:CreditWatchedTarget()
+end
+
+function ns:CreditWatchedTarget()
+    local now = Now()
+    if not now then
+        return
+    end
+    if UnitIsFeignDeath and PlainBool(UnitIsFeignDeath, "target") == true then
+        return
+    end
+    if UnitIsTapDenied and PlainBool(UnitIsTapDenied, "target") == true then
+        ClearTargetState(self)
+        return
+    end
+
     local seen = self.targetAliveAt
     local savedName = self.targetName
     local savedGUID = self.targetGUID
@@ -1207,6 +1291,25 @@ function ns:WatchTarget(fromTargetChange)
     end
 end
 
+function ns:OnUnitDied(unit)
+    if not self.loaded or not TrackingEnabled() then
+        return
+    end
+    unit = PublicString(unit)
+    if unit and unit ~= "target" then
+        return
+    end
+    if PlainBool(UnitExists, "target") ~= true then
+        ClearTargetState(self)
+        return
+    end
+    local isDead = PlainBool(UnitIsDeadOrGhost, "target")
+    if isDead == false then
+        return
+    end
+    self:CreditWatchedTarget()
+end
+
 function ns:Test(index)
     if not self.banner then
         self:Print("Still loading. Try again in a moment.")
@@ -1214,7 +1317,7 @@ function ns:Test(index)
     end
     local tier = ns.tiers[index]
     if not tier then
-        self:Print("Use /xks test for Toasty, or /xks test 1 through 10.")
+        self:Print("Use /xkill test for Toasty, or /xkill test 1 through 10.")
         return
     end
     local title = tier.upperTitle or string_upper(tier.title or "")
@@ -1228,11 +1331,11 @@ function ns:HandleSlash(message)
     if text == "" or text == "options" or text == "config" then
         local Lib = _G.XiusCoreSettingsLib
         if not self.loaded then
-            self:Print("Still loading. Try /xks again in a moment.")
+            self:Print("Still loading. Try /xkill again in a moment.")
             return
         end
         if self.InLockdown and self.InLockdown() then
-            self:Print("Cannot open the Settings window in combat. Use /xks unlock, /xks lock, /xks sound, or /xks reset.")
+            self:Print("Cannot open the Settings window in combat. Use /xkill unlock, /xkill lock, /xkill sound, or /xkill reset.")
             return
         end
         if not self.optionsReady and self.SetupOptions then
@@ -1297,21 +1400,34 @@ function ns:HandleSlash(message)
         return
     end
 
-    self:Print("Commands: /xks (options), /xks test [1-10], /xks reset, /xks unlock, /xks lock, /xks resetpos, /xks sound, /xks on, /xks off.")
+    self:Print("Commands: /xkill (options), /xkill test [1-10], /xkill reset, /xkill unlock, /xkill lock, /xkill resetpos, /xkill sound, /xkill on, /xkill off.")
 end
 
 function ns:OnLoaded()
     if self.loaded then
         return
     end
+    -- Resolve Core services once login is ready (lazy cache on ns).
+    if self.SecretSvc then
+        self.SecretSvc()
+    end
+    if self.CombatSvc then
+        self.CombatSvc()
+    end
     self:InitDB()
+    self:PrepareTiers()
     EnsurePatterns()
     self.streak = 0
     self.firedTier = 0
     self.lastKillAt = nil
     WipeRecords(self.recentKills)
     ClearTargetState(self)
-    self.inCombat = PlainBool(UnitAffectingCombat, "player") == true
+    local gate = self.CombatSvc and self.CombatSvc()
+    if gate and gate.InCombat then
+        self.inCombat = gate:InCombat() and true or false
+    else
+        self.inCombat = PlainBool(UnitAffectingCombat, "player") == true
+    end
     self.lastCombatAt = self.inCombat and (Now() or 0) or 0
     self.lastQuestTurnin = 0
     self.playerName = ShortName(PlainString(UnitName, "player"))
@@ -1327,16 +1443,13 @@ function ns:OnLoaded()
     self:ApplyCounterPosition()
     self.loaded = true
     pcall(eventFrame.UnregisterEvent, eventFrame, "ADDON_LOADED")
-    self:RegisterTrackingEvents()
+    self:SetTrackingActive(TrackingEnabled())
     self:SetupOptions()
     self:UpdateLock()
-    if self.inCombat then
-        StartTicker()
-    end
 end
 
 local function EventAllowed(eventName)
-    if RESTRICTED_EVENTS[eventName] then
+    if type(eventName) ~= "string" or string_find(eventName, "COMBAT_LOG", 1, true) then
         return false
     end
     if C_EventUtils and C_EventUtils.IsEventValid then
@@ -1368,28 +1481,73 @@ local function RegisterUnitSafe(frame, eventName, unit)
     return pcall(frame.RegisterEvent, frame, eventName)
 end
 
+local function RegisterUnitOnly(frame, eventName, unit)
+    if not EventAllowed(eventName) or not frame.RegisterUnitEvent then
+        return false
+    end
+    return pcall(frame.RegisterUnitEvent, frame, eventName, unit)
+end
+
 RegisterSafe(eventFrame, "ADDON_LOADED")
 RegisterSafe(eventFrame, "PLAYER_LOGIN")
+
+local TRACKING_EVENTS = {
+    "PLAYER_ENTERING_WORLD",
+    "PLAYER_DEAD",
+    "PLAYER_REGEN_DISABLED",
+    "PLAYER_REGEN_ENABLED",
+    "PLAYER_ENTER_COMBAT",
+    "COMBAT_TEXT_UPDATE",
+    "CHAT_MSG_COMBAT_HOSTILE_DEATH",
+    "CHAT_MSG_COMBAT_XP_GAIN",
+    "CHAT_MSG_COMBAT_HONOR_GAIN",
+    "PARTY_KILL",
+    "PLAYER_PVP_KILLS_CHANGED",
+    "QUEST_COMPLETE",
+    "QUEST_TURNED_IN",
+    "PLAYER_TARGET_CHANGED",
+}
 
 function ns:RegisterTrackingEvents()
     if self.trackingEventsRegistered then
         return
     end
     self.trackingEventsRegistered = true
-    RegisterSafe(eventFrame, "PLAYER_ENTERING_WORLD")
-    RegisterSafe(eventFrame, "PLAYER_DEAD")
-    RegisterSafe(eventFrame, "PLAYER_REGEN_DISABLED")
-    RegisterSafe(eventFrame, "PLAYER_REGEN_ENABLED")
-    RegisterSafe(eventFrame, "PLAYER_ENTER_COMBAT")
-    RegisterSafe(eventFrame, "COMBAT_TEXT_UPDATE")
-    RegisterSafe(eventFrame, "CHAT_MSG_COMBAT_HOSTILE_DEATH")
-    RegisterSafe(eventFrame, "CHAT_MSG_COMBAT_XP_GAIN")
-    RegisterSafe(eventFrame, "CHAT_MSG_COMBAT_HONOR_GAIN")
-    RegisterSafe(eventFrame, "PARTY_KILL")
-    RegisterSafe(eventFrame, "QUEST_COMPLETE")
-    RegisterSafe(eventFrame, "QUEST_TURNED_IN")
-    RegisterSafe(eventFrame, "PLAYER_TARGET_CHANGED")
+    for i = 1, #TRACKING_EVENTS do
+        RegisterSafe(eventFrame, TRACKING_EVENTS[i])
+    end
     RegisterUnitSafe(eventFrame, "UNIT_HEALTH", "target")
+    RegisterUnitOnly(eventFrame, "UNIT_DIED", "target")
+end
+
+function ns:UnregisterTrackingEvents()
+    self.trackingEventsRegistered = false
+    for i = 1, #TRACKING_EVENTS do
+        pcall(eventFrame.UnregisterEvent, eventFrame, TRACKING_EVENTS[i])
+    end
+    pcall(eventFrame.UnregisterEvent, eventFrame, "UNIT_HEALTH")
+    pcall(eventFrame.UnregisterEvent, eventFrame, "UNIT_DIED")
+    if eventFrame.tickerActive then
+        eventFrame.tickerActive = false
+        eventFrame:SetScript("OnUpdate", nil)
+    end
+end
+
+function ns:SetTrackingActive(active)
+    if active then
+        local wasOff = not self.trackingEventsRegistered
+        self:RegisterTrackingEvents()
+        if not wasOff then
+            return
+        end
+        self:UpdateInstanceState()
+        self:SnapshotPvpKills()
+        if self.inCombat or (self.streak and self.streak > 0) or self.targetAliveAt then
+            StartTicker()
+        end
+        return
+    end
+    self:UnregisterTrackingEvents()
 end
 
 local function TickerOnUpdate(self, elapsed)
@@ -1398,14 +1556,15 @@ local function TickerOnUpdate(self, elapsed)
         self:SetScript("OnUpdate", nil)
         return
     end
-    if type(elapsed) ~= "number" or elapsed < 0 then
+    elapsed = ns.PlainNumber(elapsed)
+    if not elapsed or elapsed < 0 then
         return
     end
     if elapsed > 1 then
         elapsed = 1
     end
     self.accum = self.accum + elapsed
-    if self.accum < 0.2 then
+    if self.accum < 0.1 then
         return
     end
     self.accum = 0
@@ -1482,6 +1641,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2)
     elseif event == "PLAYER_ENTERING_WORLD" then
         ns.playerName = ShortName(PlainString(UnitName, "player")) or ns.playerName
         ns.playerGUID = PlainString(UnitGUID, "player") or ns.playerGUID
+        ns.petGUID = PlainString(UnitGUID, "pet") or ns.petGUID
+        ns.vehicleGUID = PlainString(UnitGUID, "vehicle") or ns.vehicleGUID
+        ns:SnapshotPvpKills()
         ns:UpdateInstanceState()
     elseif event == "COMBAT_TEXT_UPDATE" then
         ns:OnCombatText(arg1, arg2)
@@ -1493,6 +1655,8 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2)
         ns:OnHonorGain(arg1)
     elseif event == "PARTY_KILL" then
         ns:OnPartyKill(arg1, arg2)
+    elseif event == "PLAYER_PVP_KILLS_CHANGED" then
+        ns:OnPvpKillsChanged()
     elseif event == "QUEST_COMPLETE" or event == "QUEST_TURNED_IN" then
         local now = Now()
         if now then
@@ -1515,7 +1679,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2)
         if now then
             ns.lastCombatAt = now
         end
-        if ns.FlushLayout then
+        -- Protected UI flush is owned by CombatGate; only run the local
+        -- fallback queue when DeferCombat could not register with Core.
+        if ns._layoutNeedsRegenFlush and ns.FlushLayout then
             ns:FlushLayout()
         end
         StartTicker()
@@ -1527,10 +1693,25 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2)
         end
         StartTicker()
         ns:WatchTarget(false)
-    elseif event == "UNIT_HEALTH" then
-        if not arg1 or PublicString(arg1) == "target" then
-            ns:WatchTarget(false)
+    elseif event == "UNIT_HEALTH" or event == "UNIT_DIED" then
+        local unit = PublicString(arg1)
+        if arg1 ~= nil and unit ~= "target" then
+            return
         end
+        if event == "UNIT_DIED" then
+            ns:OnUnitDied(unit or "target")
+            return
+        end
+        if not ns.targetAliveAt then
+            return
+        end
+        local now = Now()
+        local seen = eventFrame.healthAt
+        if now and seen and (now - seen) < 0.1 then
+            return
+        end
+        eventFrame.healthAt = now
+        ns:WatchTarget(false)
     end
 end)
 
@@ -1541,8 +1722,10 @@ do
     end
 end
 
-SLASH_XIUSKILLSTREAK1 = "/xks"
-SLASH_XIUSKILLSTREAK2 = "/xiuskillstreak"
+SLASH_XIUSKILLSTREAK1 = "/xkill"
+-- Legacy aliases stay bound silently so old macros keep working.
+SLASH_XIUSKILLSTREAK2 = "/xks"
+SLASH_XIUSKILLSTREAK3 = "/xiuskillstreak"
 SlashCmdList.XIUSKILLSTREAK = function(message)
     ns:HandleSlash(message)
 end
