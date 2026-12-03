@@ -2,6 +2,11 @@
 
 All notable changes to Xius Kill Streak are documented here.
 
+## 1.4.1
+
+### Changed
+- Rewrote the README and published the addon files and release package.
+
 ## 1.4.0
 
 ### Added

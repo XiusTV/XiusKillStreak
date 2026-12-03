@@ -3,7 +3,7 @@
 ## IconTexture: Interface\Icons\Ability_DualWield
 ## Notes: Ten-tier escalating kill streak announcer. Type /xkill
 ## Author: Xius
-## Version: 1.4.0
+## Version: 1.4.1
 ## SavedVariables: XiusKillStreakDB
 ## LoadSavedVariablesFirst: 1
 ## Dependencies: XiusCore
