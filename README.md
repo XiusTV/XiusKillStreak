@@ -1,71 +1,45 @@
-# Xius Kill Streak (`XiusKillStreak`)
+# Xius Kill Streak
 
-**Xius Kill Streak** is an arcade-style PvE and PvP kill streak announcer for the **Xius Core** suite featuring ten escalating milestone tiers, custom announcer sound packs, bloody pop-up banner typography, a rolling streak countdown timer, and level-aware target filtering.
+> Ten-tier escalating kill streak announcer with banners and voice cues.
 
----
+## Overview
 
-## ✨ Key Features
+**Xius Kill Streak** tracks consecutive PvE and PvP kills and celebrates milestones with animated banners and announcer sounds. A rolling streak timer resets on each qualifying kill and ends the streak when time runs out or you die.
 
-- **Ten Escalating Milestone Tiers:** Tracks consecutive kills and triggers distinct visual banners and sound cues across ten escalating streak tiers (from **Double Kill** and **Killing Spree** up through **Rampage**, **Unstoppable**, and **Godlike**).
-- **Custom Announcer Audio & Fonts:** Ships with bundled `.ogg` announcer voice lines and bold stylized banner typography with live audio/visual test triggers inside the settings panel.
-- **Rolling Streak Countdown Timer:** Configurable kill-window timer resets on each qualifying kill and cleanly concludes your streak when time expires or upon death.
-- **PvE & PvP Mode Controls:** Independently enable or disable streak tracking in open-world PvE, dungeons/raids, and PvP battlegrounds/world combat.
-- **Green+ Level Filtering:** Automatically filters out trivial gray-level mobs so PvE streaks only count experience-granting (green or higher) targets.
-- **Integrated Xius Core Workspace:** Opens directly inside **Xius Core** (`/xkill` or `/xius`) with real-time volume sliders, banner preview/repositioning, and per-tier sound testing.
+Settings live inside **Xius Core**. Open them with `/xkill` or from the `/xius` workspace.
 
----
+## Features
 
-## 💬 Slash Commands
+- **Ten escalating tiers** — Distinct banners and audio from early streaks through high-end milestones
+- **Announcer audio & banner display** — Toggle sound and pop-up banners independently; preview and test tiers from settings
+- **Rolling streak window** — Configurable kill timer that refreshes on each qualifying kill
+- **PvE and PvP controls** — Enable or disable streak tracking for PvE and PvP separately
+- **Green+ filtering** — Ignores trivial gray-level PvE targets so only experience-granting kills count
+- **Movable banner** — Unlock, reposition, and lock the streak banner
+- **Xius Core integration** — Volume, tier toggles, preview, and layout controls in the shared settings window
 
-Primary command: `/xkill` *(aliases: *`/xks`*, *`/xiuskillstreak`*)*
+## Slash Commands
+
+Primary command: `/xkill` (aliases: `/xks`, `/xiuskillstreak`)
 
 | Command | Action |
 | :--- | :--- |
-| `/xkill` | Open the **Kill Streak** settings page inside Xius Core |
-| `/xkill test` | Trigger a sample kill streak banner and announcer cue |
-| `/xkill reset` | Reset the active streak counter and restore default settings |
+| `/xkill` | Open Kill Streak settings in Xius Core |
+| `/xkill test` | Play a sample streak (optional tier `1`–`10`) |
+| `/xkill reset` | Reset the active streak and restore defaults |
+| `/xkill unlock` / `/xkill lock` | Unlock or lock the banner for dragging |
+| `/xkill resetpos` | Reset banner position |
+| `/xkill sound` | Toggle announcer sound |
+| `/xkill on` / `/xkill off` | Enable or disable the addon |
 
----
+## Dependencies
 
-## ⚙️ Settings & Defaults
+Requires **[Xius Core](https://github.com/XiusTV/XiusCore)** (`/xius`).
 
-All settings are managed under **Xius Core -> Kill Streak**:
+## Compatibility
 
-| Setting | Default | Description |
-| :--- | :---: | :--- |
-| **Enable Xius Kill Streak** | **On** | Enables kill streak tracking, banners, and announcer audio |
-| **PvE Kill Streaks** | **On** | Tracks qualifying PvE kills (green-level or higher targets) |
-| **PvP Kill Streaks** | **On** | Tracks PvP killing blows in battlegrounds and open-world combat |
-| **Announcer Sound Effects** | **On** | Plays milestone audio cues on each streak tier |
-| **Banner Pop-Up Display** | **On** | Displays animated milestone text banners on screen |
-| **Streak Window Timer** | **On** | Enforces a rolling countdown between consecutive kills |
+Built for **WoW Forever**.
 
----
+## Author
 
-## 🧩 More From Xius
-
-- **[Xius Core](https://www.curseforge.com/wow/addons/xius-core)** — Central dark-mode settings hub, Quality of Life automation, Flight Map upgrade, and Account Gold tracker
-- **[Xius Debug](https://github.com/XiusTV/XiusDebug)** (`/xbug`) — Unified Lua error and taint capture viewer
-- **[Xius Gear Set](https://github.com/XiusTV/XiusGearSet)** (`/xgear`) — Equipment manager, slot flyouts, gear automation, and trinket queue
-- **[Xius Instances](https://github.com/XiusTV/XiusInstances)** (`/xinst`) — Interactive dungeon maps, boss pins, loot viewer, and recommended routes
-- **[Xius It's Dead](https://github.com/XiusTV/XiusItsDead)** (`/xdead`) — DoT kill prediction overlays on unit frames and nameplates
-- **[Xius Layer Swap](https://github.com/XiusTV/XiusLayer)** (`/xlayer`) — Open-world layer detection, swap requests, and automated hosting
-- **[Xius Marks Bar](https://github.com/XiusTV/XiusMarksBar)** (`/xmark`) — Compact raid marking bar, radial mark wheels, and pull timers
-- **[Xius Max Graphics](https://github.com/XiusTV/XiusMaxGFX)** (`/xgfx`) — Tiered graphics presets, color tints, and gathering/quest sparkles
-- **[Xius Spell Upgrade](https://github.com/XiusTV/XiusSpellUpgrade)** (`/xspell`) — Action-bar spell upgrade scanner and one-click upgrade workspace
-- **[Xius Threat Meter](https://github.com/XiusTV/XiusThreatMeter)** (`/xthreat`) — Real-time group threat meter and out-of-combat Ability Threat Estimator
-- **[Xius XP/Rep Tracker](https://github.com/XiusTV/XiusXPRepTracker)** (`/xxp`) — Movable XP, reputation, battleground record, and session telemetry HUD card
-
----
-
-## 🔗 Community & Support
-
-- **Author:** Xius ([Twitch](https://www.twitch.tv/xiustv) | [GitHub](https://github.com/XiusTV))
-- **Community & PUG Hub (StaX):** [StaX Discord](https://discord.gg/staxforever)
-- **Source Code & Bug Reports:** [GitHub Issues](https://github.com/XiusTV/XiusKillStreak/issues)
-
----
-
-## 🤖 Development & AI Disclosure
-
-Developed and maintained by **Xius** using AI-assisted development tools (Cursor / Grok Build and Google Antigravity) for Lua structuring and UI iteration, with all combat event tracking, audio cues, and streak rules verified by the author.
+**Xius** ([Twitch](https://www.twitch.tv/xiustv) | [GitHub](https://github.com/XiusTV))
