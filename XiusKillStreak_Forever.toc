@@ -1,9 +1,9 @@
 ## Interface: 16001
-## Title: |cffd4a85aXius|r |cffff4d4dKill Streak|r
+## Title: |cffFFD100Xius|r Kill Streak
 ## IconTexture: Interface\Icons\Ability_DualWield
 ## Notes: Ten-tier escalating kill streak announcer. Type /xkill
 ## Author: Xius
-## Version: 1.4.2
+## Version: 1.4.3
 ## SavedVariables: XiusKillStreakDB
 ## LoadSavedVariablesFirst: 1
 ## Dependencies: XiusCore
@@ -11,7 +11,6 @@
 ## Group: XiusCore
 ## DefaultState: enabled
 ## AllowLoadGameType: forever, camelot
-## Category: Combat
 ## X-Website: https://github.com/XiusTV/XiusKillStreak
 
 Config.lua

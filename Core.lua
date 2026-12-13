@@ -303,7 +303,7 @@ local function EnsurePatterns()
 end
 
 function ns:Print(text)
-    print("Xius Kill Streak: " .. tostring(text))
+    print("|cffFFD100[Xius Kill Streak]|r " .. tostring(text))
 end
 
 local function AdoptCoreDB()
@@ -682,8 +682,11 @@ function ns:CreditKill(name, guid, source, happened, isPlayerHint, isTrivialHint
             return
         end
         if db.ignoreGray and source ~= "XP" then
-            local watched = source == "TARGET" or (guid and self.targetGUID and guid == self.targetGUID)
-            if isTrivialHint == true or (watched and isTrivialHint == nil and PlainBool(UnitIsTrivial, "target") == true) then
+            local watched = source == "TARGET"
+                or (guid and self.targetGUID and guid == self.targetGUID)
+                or (name and self.targetName and name == self.targetName)
+                or (not name and not guid and self.targetAliveAt ~= nil)
+            if isTrivialHint == true or (watched and isTrivialHint == nil and (self.targetIsTrivial == true or PlainBool(UnitIsTrivial, "target") == true)) then
                 return
             end
         end
@@ -862,34 +865,42 @@ function ns:SendTierAnnouncement(tier, streakCount)
         if channel == "SELF" or type(sendChat) ~= "function" then
             self:Print(msg)
         elseif channel == "PARTY" then
-            if PlainBool(IsInGroup) == true then
-                local ok = pcall(sendChat, msg, "PARTY")
-                if not ok then
+            local rb = (_G.XiusCore and _G.XiusCore.UseService) and _G.XiusCore:UseService("RosterBus") or nil
+            local targetChat
+            if LE_PARTY_CATEGORY_INSTANCE and PlainBool(IsInGroup, LE_PARTY_CATEGORY_INSTANCE) == true then
+                targetChat = "INSTANCE_CHAT"
+            elseif (rb and rb.IsInGroup and rb:IsInGroup()) or PlainBool(IsInGroup) == true then
+                targetChat = "PARTY"
+            end
+            if targetChat then
+                local ok, sent = pcall(sendChat, msg, targetChat)
+                if not ok or sent == false then
                     self:Print(msg)
                 end
             else
                 self:Print(msg)
             end
         elseif channel == "RAID" then
+            local rb = (_G.XiusCore and _G.XiusCore.UseService) and _G.XiusCore:UseService("RosterBus") or nil
             local targetChat
             if LE_PARTY_CATEGORY_INSTANCE and PlainBool(IsInGroup, LE_PARTY_CATEGORY_INSTANCE) == true then
                 targetChat = "INSTANCE_CHAT"
-            elseif PlainBool(IsInRaid) == true then
+            elseif (rb and rb.IsInRaid and rb:IsInRaid()) or PlainBool(IsInRaid) == true then
                 targetChat = "RAID"
-            elseif PlainBool(IsInGroup) == true then
+            elseif (rb and rb.IsInGroup and rb:IsInGroup()) or PlainBool(IsInGroup) == true then
                 targetChat = "PARTY"
             end
             if targetChat then
-                local ok = pcall(sendChat, msg, targetChat)
-                if not ok then
+                local ok, sent = pcall(sendChat, msg, targetChat)
+                if not ok or sent == false then
                     self:Print(msg)
                 end
             else
                 self:Print(msg)
             end
         elseif channel == "EMOTE" or channel == "SAY" or channel == "YELL" then
-            local ok = pcall(sendChat, msg, channel)
-            if not ok then
+            local ok, sent = pcall(sendChat, msg, channel)
+            if not ok or sent == false then
                 self:Print(msg)
             end
         else
@@ -1329,22 +1340,6 @@ end
 function ns:HandleSlash(message)
     local text = string_lower(Trim(SafeText(message) or ""))
     if text == "" or text == "options" or text == "config" then
-        local Lib = _G.XiusCoreSettingsLib
-        if not self.loaded then
-            self:Print("Still loading. Try /xkill again in a moment.")
-            return
-        end
-        if self.InLockdown and self.InLockdown() then
-            self:Print("Cannot open the Settings window in combat. Use /xkill unlock, /xkill lock, /xkill sound, or /xkill reset.")
-            return
-        end
-        if not self.optionsReady and self.SetupOptions then
-            self:SetupOptions()
-        end
-        if Lib and Lib.OpenModule then
-            Lib:OpenModule("KillStreak")
-            return
-        end
         self:OpenOptions()
         return
     end
@@ -1639,6 +1634,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "PLAYER_DEAD" then
         ns:ResetStreak()
     elseif event == "PLAYER_ENTERING_WORLD" then
+        ClearTargetState(ns)
         ns.playerName = ShortName(PlainString(UnitName, "player")) or ns.playerName
         ns.playerGUID = PlainString(UnitGUID, "player") or ns.playerGUID
         ns.petGUID = PlainString(UnitGUID, "pet") or ns.petGUID

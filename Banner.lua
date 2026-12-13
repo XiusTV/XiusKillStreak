@@ -182,7 +182,9 @@ local function BannerOnUpdate(frame, elapsed)
         return
     end
     elapsed = ns.PlainNumber(elapsed) or 0
-    if elapsed > 0.08 then
+    if elapsed < 0 then
+        elapsed = 0
+    elseif elapsed > 0.08 then
         elapsed = 0.08
     end
     local t = (frame.animElapsed or 0) + elapsed
@@ -295,6 +297,12 @@ function ns:CreateBanner()
     banner:SetFrameStrata("HIGH")
     banner:SetFrameLevel(20)
     banner:SetClampedToScreen(true)
+    if banner.SetDontSavePosition then
+        pcall(banner.SetDontSavePosition, banner, true)
+    end
+    if banner.SetUserPlaced then
+        pcall(banner.SetUserPlaced, banner, false)
+    end
     banner:SetMovable(false)
     banner:EnableMouse(false)
     banner:RegisterForDrag("LeftButton")
@@ -546,8 +554,8 @@ local COUNTER_BACKDROP = {
     bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
     tile = false,
-    edgeSize = 14,
-    insets = { left = 4, right = 4, top = 4, bottom = 4 },
+    edgeSize = 12,
+    insets = { left = 3, right = 3, top = 3, bottom = 3 },
 }
 
 local function AddInnerShadow(frame)
@@ -595,6 +603,12 @@ function ns:CreateCounter()
     counter:SetSize(DEFAULT_COUNTER_W, DEFAULT_COUNTER_H)
     counter:SetFrameStrata("MEDIUM")
     counter:SetClampedToScreen(true)
+    if counter.SetDontSavePosition then
+        pcall(counter.SetDontSavePosition, counter, true)
+    end
+    if counter.SetUserPlaced then
+        pcall(counter.SetUserPlaced, counter, false)
+    end
     counter:SetMovable(false)
     counter:SetResizable(false)
     counter:EnableMouse(false)
@@ -603,9 +617,14 @@ function ns:CreateCounter()
     counter.moving = false
 
     if counter.SetBackdrop then
-        pcall(counter.SetBackdrop, counter, COUNTER_BACKDROP)
-        pcall(counter.SetBackdropColor, counter, 0.06, 0.06, 0.08, 0.92)
-        pcall(counter.SetBackdropBorderColor, counter, 1.0, 0.82, 0.35, 1)
+        local ui = _G.XiusCore and _G.XiusCore.UI
+        if ui and ui.ApplyHudBackdrop then
+            ui.ApplyHudBackdrop(counter, 12, 0.82)
+        else
+            pcall(counter.SetBackdrop, counter, COUNTER_BACKDROP)
+            pcall(counter.SetBackdropColor, counter, 0.06, 0.06, 0.08, 0.82)
+            pcall(counter.SetBackdropBorderColor, counter, 0.86, 0.72, 0.34, 0.95)
+        end
         pcall(AddInnerShadow, counter)
     end
 
@@ -620,11 +639,15 @@ function ns:CreateCounter()
     heading:SetPoint("TOP", counter, "TOP", 0, -14)
     heading:SetText("Kill Streak")
     heading:SetTextColor(1, 0.82, 0, 1)
+    heading:SetShadowColor(0, 0, 0, 1)
+    heading:SetShadowOffset(1, -1)
     counter.heading = heading
 
     local text = counter:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     text:SetPoint("TOP", heading, "BOTTOM", 0, -4)
     text:SetTextColor(0.93, 0.93, 0.91, 1)
+    text:SetShadowColor(0, 0, 0, 1)
+    text:SetShadowOffset(1, -1)
     text:SetWidth(160)
     text:SetJustifyH("CENTER")
     text:SetText("Streak: 0")
@@ -772,12 +795,28 @@ function ns:RegisterMovers()
             if ns.SetUnlocked then
                 ns:SetUnlocked(unlocked and true or false)
             end
+        end, function()
+            if ns.ResetPositions then
+                ns:ResetPositions()
+            end
+        end, function()
+            if ns.SaveBannerPosition then
+                ns:SaveBannerPosition()
+            end
         end)
     end
     if self.counter then
         core:RegisterMover("killstreakCounter", self.counter, "Kill Streak Counter", function(unlocked)
             if ns.SetUnlocked then
                 ns:SetUnlocked(unlocked and true or false)
+            end
+        end, function()
+            if ns.ResetPositions then
+                ns:ResetPositions()
+            end
+        end, function()
+            if ns.SaveCounterPosition then
+                ns:SaveCounterPosition()
             end
         end)
     end

@@ -115,6 +115,12 @@ function ns.IsSecret(value)
             return true
         end
     end
+    if issecrettable then
+        local ok, secret = pcall(issecrettable, value)
+        if ok and secret then
+            return true
+        end
+    end
     if canaccessvalue then
         local ok, can = pcall(canaccessvalue, value)
         if ok and not can then
@@ -191,8 +197,38 @@ function ns.DeferCombat(key, fn)
         pcall(fn)
         return true
     end
+    -- Fallback queue when XiusCore CombatGate is unavailable.
+    ns._deferFallback = ns._deferFallback or {}
+    ns._deferFallback[key or ("anon-" .. tostring((ns._deferSeq or 0) + 1))] = fn
+    if key == nil then
+        ns._deferSeq = (ns._deferSeq or 0) + 1
+    end
     ns._layoutNeedsRegenFlush = true
-    return false
+    if not ns._deferRegen then
+        local regen = CreateFrame("Frame")
+        regen:RegisterEvent("PLAYER_REGEN_ENABLED")
+        regen:SetScript("OnEvent", function(self)
+            if ns.InLockdown and ns.InLockdown() then
+                return
+            end
+            local pending = ns._deferFallback
+            ns._deferFallback = {}
+            ns._layoutNeedsRegenFlush = false
+            self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+            if type(pending) == "table" then
+                for _, openFn in pairs(pending) do
+                    pcall(openFn)
+                end
+            end
+            if ns.FlushLayout then
+                ns:FlushLayout()
+            end
+        end)
+        ns._deferRegen = regen
+    else
+        ns._deferRegen:RegisterEvent("PLAYER_REGEN_ENABLED")
+    end
+    return true
 end
 
 ns.tiers = {

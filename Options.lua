@@ -221,7 +221,6 @@ end
 
 local function BuildGeneralTab(_, api)
     api:AddSection("General")
-    api:AddNote("Tracks consecutive killing blows on mobs and enemy players with Unreal-style banners and announcer calls.")
     api:AddCheckbox("Enable kill streaks", function()
         return Flag("enabled", true)
     end, function(value)
@@ -393,7 +392,6 @@ local function BuildAudioTab(_, api)
     end, "Emote performed when voice emote announcements are enabled.")
 
     api:AddSection("Individual Streak Tiers")
-    api:AddNote("Toggle individual kill streak tiers on or off. Disabled tiers stay silent while the streak counter and timer continue advancing.")
     local tiers = ns.tiers or {}
     for i = 1, #tiers do
         local tier = tiers[i]
@@ -461,17 +459,25 @@ function ns:OpenOptions(subTab)
         self:Print("Still loading. Try /xkill again in a moment.")
         return
     end
-    if ns.InLockdown() then
-        self:Print("Cannot open the Settings window in combat. Use /xkill unlock, /xkill lock, /xkill sound, or /xkill reset.")
+    local function openNow()
+        if not self.optionsReady then
+            self:SetupOptions()
+        end
+        local Lib = SettingsLib()
+        if Lib and Lib.OpenModule then
+            Lib:OpenModule("KillStreak", subTab)
+            return
+        end
+        self:Print("Xius Core is required. Enable XiusCore, then type /xkill again.")
+    end
+    if ns.InLockdown and ns.InLockdown() then
+        self:Print("Options open after combat.")
+        if ns.DeferCombat then
+            ns.DeferCombat("xks-open-options", openNow)
+        else
+            openNow()
+        end
         return
     end
-    if not self.optionsReady then
-        self:SetupOptions()
-    end
-    local Lib = SettingsLib()
-    if Lib and Lib.OpenModule then
-        Lib:OpenModule("KillStreak", subTab)
-        return
-    end
-    self:Print("Xius Core is required. Enable XiusCore, then type /xkill again.")
+    openNow()
 end
