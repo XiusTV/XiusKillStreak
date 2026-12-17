@@ -4,7 +4,7 @@
     This file does not build a window. XiusCore owns the chrome.
 ]]
 
-local _, ns = ...
+local addonName, ns = ...
 
 local XiusCore = _G.XiusCore or _G.XiusCoreSettingsLib
 if not XiusCore and C_AddOns and C_AddOns.IsAddOnLoaded then

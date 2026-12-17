@@ -4,7 +4,7 @@
     The counter uses the same metallic gold Blizzard frame as the other Xius HUD plates.
 ]]
 
-local _, ns = ...
+local addonName, ns = ...
 
 local XiusCore = _G.XiusCore or _G.XiusCoreSettingsLib
 if not XiusCore and C_AddOns and C_AddOns.IsAddOnLoaded then

@@ -7,11 +7,11 @@
     change, and the current target dying cover kills that give no
     experience or hide unit names in combat.
 
-    Combat-log events are never registered on Forever 16001. Kill credit uses
+    Combat-log events are never registered on modern/Forever clients. Kill credit uses
     public player and unit events. Secret names and numbers are skipped.
 ]]
 
-local _, ns = ...
+local addonName, ns = ...
 
 local XiusCore = _G.XiusCore or _G.XiusCoreSettingsLib
 if not XiusCore and C_AddOns and C_AddOns.IsAddOnLoaded then
@@ -865,7 +865,10 @@ function ns:SendTierAnnouncement(tier, streakCount)
         if channel == "SELF" or type(sendChat) ~= "function" then
             self:Print(msg)
         elseif channel == "PARTY" then
-            local rb = (_G.XiusCore and _G.XiusCore.UseService) and _G.XiusCore:UseService("RosterBus") or nil
+            if ns.rosterBus == nil then
+                ns.rosterBus = ((_G.XiusCore and _G.XiusCore.UseService) and _G.XiusCore:UseService("RosterBus")) or false
+            end
+            local rb = ns.rosterBus or nil
             local targetChat
             if LE_PARTY_CATEGORY_INSTANCE and PlainBool(IsInGroup, LE_PARTY_CATEGORY_INSTANCE) == true then
                 targetChat = "INSTANCE_CHAT"
@@ -881,7 +884,10 @@ function ns:SendTierAnnouncement(tier, streakCount)
                 self:Print(msg)
             end
         elseif channel == "RAID" then
-            local rb = (_G.XiusCore and _G.XiusCore.UseService) and _G.XiusCore:UseService("RosterBus") or nil
+            if ns.rosterBus == nil then
+                ns.rosterBus = ((_G.XiusCore and _G.XiusCore.UseService) and _G.XiusCore:UseService("RosterBus")) or false
+            end
+            local rb = ns.rosterBus or nil
             local targetChat
             if LE_PARTY_CATEGORY_INSTANCE and PlainBool(IsInGroup, LE_PARTY_CATEGORY_INSTANCE) == true then
                 targetChat = "INSTANCE_CHAT"
@@ -1489,8 +1495,6 @@ RegisterSafe(eventFrame, "PLAYER_LOGIN")
 local TRACKING_EVENTS = {
     "PLAYER_ENTERING_WORLD",
     "PLAYER_DEAD",
-    "PLAYER_REGEN_DISABLED",
-    "PLAYER_REGEN_ENABLED",
     "PLAYER_ENTER_COMBAT",
     "COMBAT_TEXT_UPDATE",
     "CHAT_MSG_COMBAT_HOSTILE_DEATH",
@@ -1503,6 +1507,37 @@ local TRACKING_EVENTS = {
     "PLAYER_TARGET_CHANGED",
 }
 
+function ns:OnCombatEnter()
+    if not ns.loaded or not ns.trackingEventsRegistered then
+        return
+    end
+    ns.inCombat = true
+    local now = Now()
+    if now then
+        ns.lastCombatAt = now
+    end
+    StartTicker()
+    ns:WatchTarget(false)
+end
+
+function ns:OnCombatLeave()
+    if not ns.loaded or not ns.trackingEventsRegistered then
+        return
+    end
+    ns.inCombat = false
+    local now = Now()
+    if now then
+        ns.lastCombatAt = now
+    end
+    -- Protected UI flush is owned by CombatGate; only run the local
+    -- fallback queue when DeferCombat could not register with Core.
+    if ns._layoutNeedsRegenFlush and ns.FlushLayout then
+        ns:FlushLayout()
+    end
+    StartTicker()
+    ns:WatchTarget(false)
+end
+
 function ns:RegisterTrackingEvents()
     if self.trackingEventsRegistered then
         return
@@ -1510,6 +1545,17 @@ function ns:RegisterTrackingEvents()
     self.trackingEventsRegistered = true
     for i = 1, #TRACKING_EVENTS do
         RegisterSafe(eventFrame, TRACKING_EVENTS[i])
+    end
+    local core = _G.XiusCore
+    if type(core) == "table" and type(core.RegisterCallback) == "function" then
+        if not self.combatBusBound then
+            self.combatBusBound = true
+            core:RegisterCallback("XIUS_COMBAT_ENTER", ns, ns.OnCombatEnter)
+            core:RegisterCallback("XIUS_COMBAT_LEAVE", ns, ns.OnCombatLeave)
+        end
+    else
+        RegisterSafe(eventFrame, "PLAYER_REGEN_DISABLED")
+        RegisterSafe(eventFrame, "PLAYER_REGEN_ENABLED")
     end
     RegisterUnitSafe(eventFrame, "UNIT_HEALTH", "target")
     RegisterUnitOnly(eventFrame, "UNIT_DIED", "target")
@@ -1519,6 +1565,10 @@ function ns:UnregisterTrackingEvents()
     self.trackingEventsRegistered = false
     for i = 1, #TRACKING_EVENTS do
         pcall(eventFrame.UnregisterEvent, eventFrame, TRACKING_EVENTS[i])
+    end
+    if not self.combatBusBound then
+        pcall(eventFrame.UnregisterEvent, eventFrame, "PLAYER_REGEN_DISABLED")
+        pcall(eventFrame.UnregisterEvent, eventFrame, "PLAYER_REGEN_ENABLED")
     end
     pcall(eventFrame.UnregisterEvent, eventFrame, "UNIT_HEALTH")
     pcall(eventFrame.UnregisterEvent, eventFrame, "UNIT_DIED")
@@ -1549,6 +1599,9 @@ local function TickerOnUpdate(self, elapsed)
     if not ns.loaded or not TrackingEnabled() then
         self.tickerActive = false
         self:SetScript("OnUpdate", nil)
+        return
+    end
+    if type(elapsed) ~= "number" then
         return
     end
     elapsed = ns.PlainNumber(elapsed)
@@ -1662,26 +1715,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2)
         ClearTargetState(ns)
         ns:WatchTarget(true)
     elseif event == "PLAYER_REGEN_DISABLED" then
-        ns.inCombat = true
-        local now = Now()
-        if now then
-            ns.lastCombatAt = now
-        end
-        StartTicker()
-        ns:WatchTarget(false)
+        ns:OnCombatEnter()
     elseif event == "PLAYER_REGEN_ENABLED" then
-        ns.inCombat = false
-        local now = Now()
-        if now then
-            ns.lastCombatAt = now
-        end
-        -- Protected UI flush is owned by CombatGate; only run the local
-        -- fallback queue when DeferCombat could not register with Core.
-        if ns._layoutNeedsRegenFlush and ns.FlushLayout then
-            ns:FlushLayout()
-        end
-        StartTicker()
-        ns:WatchTarget(false)
+        ns:OnCombatLeave()
     elseif event == "PLAYER_ENTER_COMBAT" then
         local now = Now()
         if now then

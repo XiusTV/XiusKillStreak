@@ -1,14 +1,13 @@
 --[[
     XiusKillStreak tier list
-    Modern World of Warcraft (Interface 120105, 120107)
-    World of Warcraft Forever (Interface 16001)
+    Modern World of Warcraft and World of Warcraft Forever
 
     Tiers run from the easiest chain to the hardest.
     Each kill must land before that tier's countdown reaches zero.
     The next tier uses a shorter countdown.
 ]]
 
-local ADDON_NAME, ns = ...
+local addonName, ns = ...
 
 local XiusCore = _G.XiusCore or _G.XiusCoreSettingsLib
 if not XiusCore and C_AddOns and C_AddOns.IsAddOnLoaded then
@@ -23,7 +22,7 @@ if not XiusCore then
     return
 end
 
-ns.ADDON_NAME = ADDON_NAME
+ns.ADDON_NAME = addonName
 ns.TITLE_FONT = "Interface\\AddOns\\XiusKillStreak\\Font\\cfnightofthedamned\\CFNightOfTheDamned-Regular.ttf"
 ns.SUB_FONT = "Interface\\AddOns\\XiusKillStreak\\Font\\bloodcrow\\bloodcrow.ttf"
 ns.FALLBACK_FONT = "Fonts\\FRIZQT__.TTF"
