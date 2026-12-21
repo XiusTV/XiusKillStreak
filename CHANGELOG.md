@@ -2,6 +2,12 @@
 
 All notable changes to Xius Kill Streak are documented here.
 
+## 1.6.0
+
+### Changed
+- Removed unused `_G.XiusKillStreak` global exports from `Config.lua`.
+- Updated TOC metadata and documentation.
+
 ## 1.4.1
 
 ### Changed

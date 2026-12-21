@@ -292,6 +292,3 @@ ns.tiers = {
         sound = "Interface\\AddOns\\XiusKillStreak\\Sounds\\toasty.ogg",
     },
 }
-
-_G.XiusKillStreak = ns
-_G.XiusKillStreak_Config = ns.tiers
