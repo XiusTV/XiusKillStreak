@@ -61,6 +61,9 @@ local function Defer(frame)
 end
 
 local function SetMouse(frame, enabled)
+    if not frame then
+        return
+    end
     enabled = enabled and true or false
     if frame.mouseEnabled == enabled then
         return
@@ -73,6 +76,9 @@ local function SetMouse(frame, enabled)
 end
 
 local function SetShown(frame, shown)
+    if not frame then
+        return
+    end
     local visible = frame:IsShown() and true or false
     if shown == visible then
         return
@@ -370,6 +376,7 @@ function ns:CreateBanner()
     end)
 
     banner:SetScript("OnHide", function(frame)
+        frame:SetScript("OnUpdate", nil)
         if frame.moving then
             frame.moving = false
             frame:StopMovingOrSizing()
@@ -448,7 +455,7 @@ local function PlainAnchor(value, fallback)
 end
 
 local function RestorePoint(frame, pos, point, x, y)
-    if Defer(frame) then
+    if not frame or Defer(frame) then
         return
     end
     frame:ClearAllPoints()

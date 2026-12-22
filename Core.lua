@@ -1645,7 +1645,7 @@ local function TickerOnUpdate(self, elapsed)
         ns:UpdateCounter()
     end
 
-    if not hasStreak and not hasRecent and not combatActive and not ns.targetAliveAt then
+    if not hasStreak and not hasRecent and not combatActive then
         self.tickerActive = false
         self:SetScript("OnUpdate", nil)
     end
